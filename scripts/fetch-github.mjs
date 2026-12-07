@@ -94,15 +94,18 @@ async function main() {
 		body: JSON.stringify({ query: QUERY, variables: { login: USERNAME } }),
 	});
 	if (!res.ok) {
-		console.error(`GraphQL request failed: ${res.status} ${res.statusText}`);
-		process.exit(1);
+		// A stale or missing token should not break the whole build. The
+		// runtime refreshes this data itself, so skip the snapshot and let
+		// the site deploy in a degraded state instead.
+		console.warn(`GraphQL request failed: ${res.status} ${res.statusText}. Skipping GitHub snapshot.`);
+		return;
 	}
 
 	const json = await res.json();
 	const user = json?.data?.user;
 	if (!user) {
-		console.error('No user data in GraphQL response');
-		process.exit(1);
+		console.warn('No user data in GraphQL response. Skipping GitHub snapshot.');
+		return;
 	}
 
 	const pinned = (user.pinnedItems?.nodes ?? []).map(repo);
@@ -140,6 +143,7 @@ async function main() {
 }
 
 main().catch((err) => {
-	console.error(err);
-	process.exit(1);
+	// Build-time enrichment, not a build requirement. Never fail the deploy
+	// because GitHub was unreachable or the token expired.
+	console.warn('GitHub snapshot failed, continuing without it:', err);
 });
